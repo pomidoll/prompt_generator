@@ -1,0 +1,449 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Pomidoll — 프롬프트 생성기</title>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,500;1,400&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+:root {
+  --cream: #fdf6ee;
+  --warm: #f5e6d3;
+  --blush: #e8c4a8;
+  --rose: #c4845a;
+  --brown: #7a4f35;
+  --dark: #3d2b1f;
+  --green: #8aab7e;
+  --sage: #c8d9c0;
+  --text: #3d2b1f;
+  --muted: #9a7d6a;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  font-family: 'DM Sans', sans-serif;
+  background: var(--cream);
+  color: var(--text);
+  min-height: 100vh;
+}
+
+/* grain texture overlay */
+body::before {
+  content: '';
+  position: fixed; inset: 0;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='0.04'/%3E%3C/svg%3E");
+  pointer-events: none; z-index: 0; opacity: 0.4;
+}
+
+.wrap { max-width: 820px; margin: 0 auto; padding: 40px 20px 80px; position: relative; z-index: 1; }
+
+header { text-align: center; margin-bottom: 48px; }
+.logo {
+  font-family: 'Playfair Display', serif;
+  font-size: 13px; letter-spacing: 4px; text-transform: uppercase;
+  color: var(--rose); margin-bottom: 8px;
+}
+header h1 {
+  font-family: 'Playfair Display', serif;
+  font-size: 32px; font-weight: 400;
+  color: var(--dark); line-height: 1.3;
+}
+header h1 em { font-style: italic; color: var(--rose); }
+header p { font-size: 14px; color: var(--muted); margin-top: 10px; line-height: 1.7; }
+
+/* TABS */
+.tabs { display: flex; gap: 4px; margin-bottom: 28px; background: var(--warm); padding: 4px; border-radius: 12px; }
+.tab {
+  flex: 1; padding: 10px; text-align: center; font-size: 13px; font-weight: 500;
+  border-radius: 9px; cursor: pointer; transition: all 0.2s; color: var(--muted); border: none; background: none;
+}
+.tab.active { background: #fff; color: var(--brown); box-shadow: 0 1px 4px rgba(0,0,0,0.08); }
+
+/* CHAT SECTION */
+.chat-wrap { background: #fff; border-radius: 20px; border: 1px solid var(--warm); overflow: hidden; margin-bottom: 24px; }
+.chat-header {
+  background: var(--warm); padding: 14px 20px;
+  display: flex; align-items: center; gap: 10px;
+}
+.ai-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--green); }
+.chat-header span { font-size: 13px; font-weight: 500; color: var(--brown); }
+
+.chat-body { padding: 20px; display: flex; flex-direction: column; gap: 14px; min-height: 280px; max-height: 380px; overflow-y: auto; }
+
+.bubble { display: flex; gap: 10px; max-width: 88%; }
+.bubble.ai { align-self: flex-start; }
+.bubble.user { align-self: flex-end; flex-direction: row-reverse; }
+
+.bubble-avatar {
+  width: 30px; height: 30px; border-radius: 50%; flex-shrink: 0;
+  display: flex; align-items: center; justify-content: center; font-size: 13px; margin-top: 2px;
+}
+.bubble.ai .bubble-avatar { background: var(--sage); }
+.bubble.user .bubble-avatar { background: var(--blush); }
+
+.bubble-text {
+  padding: 11px 15px; border-radius: 16px; font-size: 14px; line-height: 1.65;
+}
+.bubble.ai .bubble-text { background: var(--cream); color: var(--dark); border-radius: 4px 16px 16px 16px; }
+.bubble.user .bubble-text { background: var(--rose); color: #fff; border-radius: 16px 4px 16px 16px; }
+
+.typing-dots { display: flex; gap: 4px; align-items: center; padding: 14px 16px; }
+.typing-dots span { width: 7px; height: 7px; border-radius: 50%; background: var(--blush); animation: pop 1.2s infinite; }
+.typing-dots span:nth-child(2) { animation-delay: 0.2s; }
+.typing-dots span:nth-child(3) { animation-delay: 0.4s; }
+@keyframes pop { 0%,60%,100%{transform:translateY(0)} 30%{transform:translateY(-5px)} }
+
+.chat-input-row { padding: 14px 16px; border-top: 1px solid var(--warm); display: flex; gap: 10px; align-items: flex-end; }
+.chat-input-row textarea {
+  flex: 1; border: 1px solid var(--warm); border-radius: 12px; padding: 10px 14px;
+  font-size: 14px; font-family: 'DM Sans', sans-serif; resize: none;
+  min-height: 42px; max-height: 100px; outline: none; background: var(--cream);
+  color: var(--dark); transition: border-color 0.2s;
+}
+.chat-input-row textarea:focus { border-color: var(--blush); background: #fff; }
+.chat-input-row textarea::placeholder { color: var(--muted); }
+.send-btn {
+  width: 42px; height: 42px; border-radius: 50%; background: var(--rose);
+  border: none; cursor: pointer; display: flex; align-items: center; justify-content: center;
+  flex-shrink: 0; transition: background 0.2s, transform 0.1s;
+}
+.send-btn:hover { background: var(--brown); }
+.send-btn:active { transform: scale(0.95); }
+.send-btn:disabled { background: var(--blush); cursor: not-allowed; }
+.send-btn svg { width: 17px; height: 17px; fill: #fff; }
+
+/* RESULT BOX */
+.result-box {
+  background: var(--dark); border-radius: 16px; padding: 20px 22px;
+  display: none; margin-bottom: 16px;
+}
+.result-box.visible { display: block; animation: fadeIn 0.4s ease; }
+@keyframes fadeIn { from{opacity:0;transform:translateY(8px)} to{opacity:1;transform:translateY(0)} }
+.result-label { font-size: 11px; letter-spacing: 2px; text-transform: uppercase; color: var(--blush); margin-bottom: 10px; }
+.result-text { font-size: 13px; color: #f0e6da; line-height: 1.8; font-family: 'DM Sans', monospace; }
+.result-actions { display: flex; gap: 8px; margin-top: 14px; flex-wrap: wrap; }
+.action-btn {
+  font-size: 12px; padding: 7px 14px; border-radius: 8px; cursor: pointer;
+  border: 1px solid rgba(255,255,255,0.15); background: rgba(255,255,255,0.08);
+  color: #f0e6da; transition: all 0.15s; font-family: 'DM Sans', sans-serif;
+}
+.action-btn:hover { background: rgba(255,255,255,0.18); }
+.action-btn.primary { background: var(--rose); border-color: var(--rose); }
+.action-btn.primary:hover { background: var(--blush); }
+
+/* SAVED SECTION */
+.saved-section { display: none; }
+.saved-section.active { display: block; }
+.saved-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
+.saved-header h3 { font-family: 'Playfair Display', serif; font-size: 18px; font-weight: 400; }
+.clear-btn { font-size: 12px; color: var(--muted); background: none; border: none; cursor: pointer; text-decoration: underline; }
+
+.saved-list { display: flex; flex-direction: column; gap: 10px; }
+.saved-item {
+  background: #fff; border: 1px solid var(--warm); border-radius: 14px;
+  padding: 14px 16px; display: flex; justify-content: space-between; align-items: flex-start; gap: 12px;
+}
+.saved-item-text { font-size: 13px; color: var(--dark); line-height: 1.6; flex: 1; }
+.saved-item-tag { font-size: 11px; color: var(--rose); font-weight: 500; margin-bottom: 4px; }
+.saved-item-actions { display: flex; flex-direction: column; gap: 6px; flex-shrink: 0; }
+.icon-btn {
+  width: 30px; height: 30px; border-radius: 8px; border: 1px solid var(--warm);
+  background: var(--cream); cursor: pointer; font-size: 13px;
+  display: flex; align-items: center; justify-content: center; transition: all 0.15s;
+}
+.icon-btn:hover { background: var(--warm); }
+.empty-saved { text-align: center; padding: 48px 20px; color: var(--muted); font-size: 14px; }
+.empty-saved p { margin-top: 8px; font-size: 13px; }
+
+/* TEMPLATES */
+.template-section { display: none; }
+.template-section.active { display: block; }
+.template-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
+.template-card {
+  background: #fff; border: 1px solid var(--warm); border-radius: 14px;
+  padding: 16px; cursor: pointer; transition: all 0.2s;
+}
+.template-card:hover { border-color: var(--blush); transform: translateY(-2px); box-shadow: 0 4px 16px rgba(122,79,53,0.1); }
+.template-emoji { font-size: 22px; margin-bottom: 8px; }
+.template-name { font-size: 14px; font-weight: 500; color: var(--dark); margin-bottom: 4px; }
+.template-desc { font-size: 12px; color: var(--muted); line-height: 1.5; }
+
+/* TOAST */
+.toast {
+  position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%) translateY(20px);
+  background: var(--dark); color: #f0e6da; padding: 10px 20px; border-radius: 10px;
+  font-size: 13px; opacity: 0; transition: all 0.3s; pointer-events: none; z-index: 999; white-space: nowrap;
+}
+.toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="logo">✦ Pomidoll Studio</div>
+    <h1>제품 촬영 <em>프롬프트</em> 생성기</h1>
+    <p>AI가 질문하면 답변하세요 — 최적의 배경 프롬프트를 만들어드려요<br>Gemini · Midjourney 모두 사용 가능</p>
+  </header>
+
+  <div class="tabs">
+    <button class="tab active" onclick="switchTab('chat')">🪄 프롬프트 만들기</button>
+    <button class="tab" onclick="switchTab('saved')">🗂 저장된 프롬프트</button>
+    <button class="tab" onclick="switchTab('templates')">✨ 배경 아이디어</button>
+  </div>
+
+  <!-- CHAT TAB -->
+  <div id="tab-chat">
+    <div class="chat-wrap">
+      <div class="chat-header">
+        <div class="ai-dot"></div>
+        <span>Pomidoll AI 스튜디오</span>
+      </div>
+      <div class="chat-body" id="chatBody">
+        <div class="bubble ai">
+          <div class="bubble-avatar">🧶</div>
+          <div class="bubble-text">안녕하세요! Pomidoll 제품 촬영 도우미예요 🌿<br><br>코바늘 인형 사진에 딱 맞는 배경 프롬프트를 만들어드릴게요. 몇 가지 여쭤볼게요!<br><br><b>지금 촬영하려는 인형은 어떤 느낌인가요?</b><br>예) 귀여운 곰돌이, 파스텔 토끼, 크리스마스 산타 등</div>
+        </div>
+      </div>
+      <div class="chat-input-row">
+        <textarea id="userInput" placeholder="답변을 입력하세요..." rows="1"></textarea>
+        <button class="send-btn" id="sendBtn" onclick="sendMsg()">
+          <svg viewBox="0 0 24 24"><path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"/></svg>
+        </button>
+      </div>
+    </div>
+
+    <div class="result-box" id="resultBox">
+      <div class="result-label">✦ 생성된 프롬프트</div>
+      <div class="result-text" id="resultText"></div>
+      <div class="result-actions">
+        <button class="action-btn primary" onclick="copyPrompt()">복사하기</button>
+        <button class="action-btn" onclick="savePrompt()">저장하기</button>
+        <button class="action-btn" onclick="resetChat()">새로 만들기</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- SAVED TAB -->
+  <div id="tab-saved" class="saved-section">
+    <div class="saved-header">
+      <h3>저장된 프롬프트</h3>
+      <button class="clear-btn" onclick="clearAll()">전체 삭제</button>
+    </div>
+    <div class="saved-list" id="savedList"></div>
+  </div>
+
+  <!-- TEMPLATES TAB -->
+  <div id="tab-templates" class="template-section">
+    <div class="template-grid" id="templateGrid"></div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const TEMPLATES = [
+  { emoji: "🌿", name: "내추럴 우드", desc: "원목 테이블 + 마른 꽃 + 린넨", prompt: "flat lay on natural wood table, dried flowers, linen fabric, soft morning light, warm earthy tones, cozy handmade aesthetic, minimal styling" },
+  { emoji: "🌸", name: "파스텔 봄날", desc: "파스텔 배경 + 벚꽃 + 리본", prompt: "pastel pink background, cherry blossom petals scattered, delicate ribbon, soft diffused light, dreamy spring atmosphere, kawaii aesthetic" },
+  { emoji: "☕", name: "코지 카페", desc: "커피 + 책 + 따뜻한 조명", prompt: "cozy cafe setting, warm latte beside product, open vintage book, golden hour window light, bokeh background, hygge aesthetic" },
+  { emoji: "🎄", name: "크리스마스", desc: "소나무 + 눈 + 따뜻한 빛", prompt: "christmas flat lay, pine branches, fake snow, warm fairy lights bokeh, red and green accents, festive cozy holiday mood" },
+  { emoji: "🍂", name: "가을 감성", desc: "단풍잎 + 캔들 + 황금빛", prompt: "autumn flat lay, maple leaves in orange and red, small candle, warm golden light, rustic wooden surface, fall harvest mood" },
+  { emoji: "🌙", name: "달빛 무드", desc: "어두운 배경 + 별 + 크리스탈", prompt: "dark moody background, moonlight effect, crystal gems, dried lavender, mystical dreamy atmosphere, soft purple tones" },
+  { emoji: "🌊", name: "여름 오션", desc: "흰 배경 + 조개 + 시원한 느낌", prompt: "white sandy texture background, seashells, dried coral, bright summer light, airy fresh atmosphere, coastal minimal style" },
+  { emoji: "🎀", name: "로맨틱 핑크", desc: "핑크 배경 + 리본 + 꽃", prompt: "romantic pink background, silk ribbon, fresh rose petals, pearl beads, soft feminine light, gift box styling, luxury handmade feel" },
+];
+
+let state = {
+  step: 0,
+  answers: {},
+  currentPrompt: '',
+  saved: JSON.parse(localStorage.getItem('pomidoll_saved') || '[]')
+};
+
+const questions = [
+  { key: 'character', q: null },
+  { key: 'mood', q: (a) => `귀엽네요! 🧸\n\n<b>"${a.character}"</b> 인형 사진의 전체적인 무드는 어떻게 원하세요?\n\n예) 따뜻하고 포근한 느낌, 밝고 경쾌한 느낌, 차분하고 감성적인 느낌` },
+  { key: 'season', q: (a) => `좋아요! ✨\n\n<b>계절감</b>이나 <b>특별한 테마</b>가 있나요?\n\n예) 봄/여름/가을/겨울, 크리스마스, 발렌타인, 없음(무난하게)` },
+  { key: 'background', q: (a) => `거의 다 왔어요! 🌿\n\n<b>배경 소재</b>는 어떤 게 좋으세요?\n\n예) 원목 테이블, 흰 패브릭, 파스텔 종이, 잔디/자연 등\n잘 모르겠으면 "AI가 정해줘"라고 해도 돼요!` },
+  { key: 'done', q: null }
+];
+
+function addBubble(role, html, isTyping=false) {
+  const body = document.getElementById('chatBody');
+  const div = document.createElement('div');
+  div.className = `bubble ${role}`;
+  if (isTyping) {
+    div.id = 'typingBubble';
+    div.innerHTML = `<div class="bubble-avatar">${role==='ai'?'🧶':'😊'}</div><div class="bubble-text typing-dots"><span></span><span></span><span></span></div>`;
+  } else {
+    div.innerHTML = `<div class="bubble-avatar">${role==='ai'?'🧶':'😊'}</div><div class="bubble-text">${html}</div>`;
+  }
+  body.appendChild(div);
+  body.scrollTop = body.scrollHeight;
+  return div;
+}
+
+function removeTyping() {
+  const t = document.getElementById('typingBubble');
+  if (t) t.remove();
+}
+
+async function sendMsg() {
+  const input = document.getElementById('userInput');
+  const text = input.value.trim();
+  if (!text) return;
+  input.value = '';
+  input.style.height = 'auto';
+  document.getElementById('sendBtn').disabled = true;
+
+  addBubble('user', text);
+
+  const currentStep = state.step;
+  const key = questions[currentStep].key;
+  state.answers[key] = text;
+  state.step++;
+
+  addBubble('ai', '', true);
+  await sleep(900);
+  removeTyping();
+
+  if (state.step < questions.length - 1) {
+    const nextQ = questions[state.step].q(state.answers);
+    addBubble('ai', nextQ);
+  } else {
+    buildPrompt();
+  }
+
+  document.getElementById('sendBtn').disabled = false;
+  document.getElementById('userInput').focus();
+}
+
+function buildPrompt() {
+  const a = state.answers;
+  const moodMap = { '따뜻': 'warm cozy', '포근': 'soft warm', '밝': 'bright cheerful', '경쾌': 'light airy', '차분': 'calm serene', '감성': 'dreamy emotional', '귀여': 'cute kawaii' };
+  const seasonMap = { '봄': 'spring, cherry blossom', '여름': 'summer, fresh green', '가을': 'autumn, warm maple leaves', '겨울': 'winter, soft snow', '크리스마스': 'christmas, pine branches, fairy lights', '발렌타인': 'valentines, rose petals, hearts', '없음': '' };
+
+  let mood = 'warm cozy handmade';
+  for (const [k, v] of Object.entries(moodMap)) { if (a.mood?.includes(k)) { mood = v; break; } }
+
+  let season = '';
+  for (const [k, v] of Object.entries(seasonMap)) { if (a.season?.includes(k)) { season = v + ', '; break; } }
+  if (a.season?.includes('없') || a.season?.includes('무난')) season = '';
+
+  let bg = a.background?.includes('AI') || a.background?.includes('모르') 
+    ? 'natural wood table with linen fabric' 
+    : a.background;
+
+  const geminiPrompt = `코바늘 인형(${a.character}) 제품 사진. 배경: ${bg}. ${a.mood} 분위기. ${a.season||''}자연스러운 조명, 따뜻한 톤, 핸드메이드 감성.`;
+  
+  const midjourneyPrompt = `crochet amigurumi doll (${a.character}), product photography, ${bg} background, ${season}${mood} atmosphere, soft natural lighting, warm pastel tones, handmade craft aesthetic, cozy studio shot, shallow depth of field, --ar 1:1 --style raw --q 2`;
+
+  const combined = `🌿 Gemini용:\n${geminiPrompt}\n\n✨ Midjourney용:\n${midjourneyPrompt}`;
+  state.currentPrompt = combined;
+
+  addBubble('ai', `완성됐어요! 🎉 아래에 프롬프트가 생성됐어요.<br><br>Gemini랑 Midjourney 둘 다 쓸 수 있게 만들었어요 ✨<br>복사해서 바로 붙여넣으면 돼요!`);
+
+  const box = document.getElementById('resultBox');
+  document.getElementById('resultText').innerText = combined;
+  box.classList.add('visible');
+  box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+
+function copyPrompt() {
+  navigator.clipboard.writeText(state.currentPrompt).then(() => showToast('클립보드에 복사됐어요!'));
+}
+
+function savePrompt() {
+  if (!state.currentPrompt) return;
+  const item = { id: Date.now(), text: state.currentPrompt, tag: state.answers.character || '코바늘 인형', date: new Date().toLocaleDateString('ko-KR') };
+  state.saved.unshift(item);
+  localStorage.setItem('pomidoll_saved', JSON.stringify(state.saved));
+  showToast('저장됐어요!');
+}
+
+function resetChat() {
+  state.step = 0; state.answers = {}; state.currentPrompt = '';
+  document.getElementById('chatBody').innerHTML = '';
+  document.getElementById('resultBox').classList.remove('visible');
+  addBubble('ai', '새로 시작할게요! 🌿<br><br><b>지금 촬영하려는 인형은 어떤 느낌인가요?</b><br>예) 귀여운 곰돌이, 파스텔 토끼, 크리스마스 산타 등');
+}
+
+function renderSaved() {
+  const list = document.getElementById('savedList');
+  if (state.saved.length === 0) {
+    list.innerHTML = '<div class="empty-saved">🧶<p>아직 저장된 프롬프트가 없어요<br>프롬프트를 만들고 저장해보세요!</p></div>';
+    return;
+  }
+  list.innerHTML = state.saved.map(item => `
+    <div class="saved-item" id="item-${item.id}">
+      <div style="flex:1">
+        <div class="saved-item-tag">${item.tag} · ${item.date}</div>
+        <div class="saved-item-text">${item.text.replace(/\n/g,'<br>')}</div>
+      </div>
+      <div class="saved-item-actions">
+        <button class="icon-btn" title="복사" onclick="copyItem(${item.id})">📋</button>
+        <button class="icon-btn" title="삭제" onclick="deleteItem(${item.id})">🗑</button>
+      </div>
+    </div>
+  `).join('');
+}
+
+function copyItem(id) {
+  const item = state.saved.find(s => s.id === id);
+  if (item) { navigator.clipboard.writeText(item.text); showToast('복사됐어요!'); }
+}
+
+function deleteItem(id) {
+  state.saved = state.saved.filter(s => s.id !== id);
+  localStorage.setItem('pomidoll_saved', JSON.stringify(state.saved));
+  renderSaved();
+}
+
+function clearAll() {
+  if (confirm('저장된 프롬프트를 모두 삭제할까요?')) {
+    state.saved = [];
+    localStorage.setItem('pomidoll_saved', JSON.stringify([]));
+    renderSaved();
+  }
+}
+
+function renderTemplates() {
+  document.getElementById('templateGrid').innerHTML = TEMPLATES.map(t => `
+    <div class="template-card" onclick="useTemplate('${t.prompt.replace(/'/g,"\\'")}', '${t.name}')">
+      <div class="template-emoji">${t.emoji}</div>
+      <div class="template-name">${t.name}</div>
+      <div class="template-desc">${t.desc}</div>
+    </div>
+  `).join('');
+}
+
+function useTemplate(prompt, name) {
+  state.currentPrompt = prompt;
+  switchTab('chat');
+  document.getElementById('resultText').innerText = `✨ Midjourney용 (${name}):\n${prompt}`;
+  document.getElementById('resultBox').classList.add('visible');
+  showToast(`"${name}" 템플릿 불러왔어요!`);
+}
+
+function switchTab(tab) {
+  document.querySelectorAll('.tab').forEach((t, i) => t.classList.toggle('active', ['chat','saved','templates'][i] === tab));
+  document.getElementById('tab-chat').style.display = tab === 'chat' ? 'block' : 'none';
+  document.getElementById('tab-saved').classList.toggle('active', tab === 'saved');
+  document.getElementById('tab-templates').classList.toggle('active', tab === 'templates');
+  if (tab === 'saved') renderSaved();
+}
+
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg; t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 2200);
+}
+
+function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
+
+const input = document.getElementById('userInput');
+input.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMsg(); } });
+input.addEventListener('input', () => { input.style.height = 'auto'; input.style.height = Math.min(input.scrollHeight, 100) + 'px'; });
+
+renderTemplates();
+</script>
+</body>
+</html>
